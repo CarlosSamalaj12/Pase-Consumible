@@ -6,7 +6,7 @@ Sistema web local y en red para gestionar **Pase Consumible** (tickets de ingres
 - **Frontend:** React + TypeScript + Vite (**100% Responsive Mobile-First & Desktop**, PWA instalable)
 - **Tiempo real:** **Socket.IO** (`/socket.io`, con reconexión automática) y respaldo WebSocket (`/ws`)
 - **Impresión térmica dual (Local y VPS):** motor nativo **ESC/POS 80 mm** (logo en mapa de bits, corte parcial/completo, apertura opcional de cajón en efectivo, 2 copias) con soporte de impresoras de **Red (IP:Puerto TCP)**, **Locales (USB / Windows)** y respaldo web; incluye el binario nativo **`pases-print-agent.exe`** para imprimir desde un VPS hacia impresoras privadas del hotel sin abrir puertos ni VPN.
-- **Arranque silencioso en Windows:** scripts `.bat` + `.vbs` sin ventana de consola e inicio automático con Windows
+- **Arranque silencioso en Windows:** solo 2 scripts (`scripts\iniciar.bat` y `scripts\detener.bat`) sin `.vbs`, ejecución oculta en segundo plano e inicio automático al reiniciar Windows
 
 ---
 
@@ -65,15 +65,8 @@ PASE CONSUMIBLE/
 │     ├─ utils/                      # Formato de fechas/moneda y permisos
 │     └─ styles/                     # global.css (vintage responsive) + print.css (80 mm)
 ├─ scripts/
-│  ├─ build.bat                      # npm install/build + cargo release + copia dist
-│  ├─ run-server.bat                 # Ejecuta el exe con log (invocado oculto por VBS)
-│  ├─ start-service.bat / .vbs       # Arranque silencioso sin consola + verificación health
-│  ├─ start-console.bat              # Arranque con consola visible para diagnóstico
-│  ├─ stop-service.bat
-│  ├─ restart-service.bat
-│  ├─ status.bat                     # Comprueba si el servicio responde en el puerto 8090
-│  ├─ install-autostart.bat / .vbs   # Acceso directo en la carpeta Inicio de Windows
-│  └─ uninstall-autostart.bat / .vbs
+│  ├─ iniciar.bat                    # Compila si falta, inicia oculto y activa inicio automático
+│  └─ detener.bat                    # Detiene el servicio y desactiva el inicio automático
 ├─ docs/schema.sql                   # Esquema SQLite de referencia (v1 + v2) y semillas
 ├─ data/                             # Generado en ejecución: config.json, *.sqlite, hotel-logo.*
 ├─ logs/                             # service.log
@@ -131,8 +124,7 @@ Sistema visual **minimalista, sobrio y vintage profesional** diseñado con **Sti
 Requisitos: **Windows 10/11**, **Node.js 18+** y **Rust estable** (MSVC). Si existe una instalación portátil en `.toolchain/`, los scripts la detectan automáticamente.
 
 ```bat
-scripts\build.bat
-scripts\start-service.bat
+scripts\iniciar.bat
 ```
 
 Abra `http://localhost:8090` (o `http://IP-DEL-SERVIDOR:8090` desde tablets, celulares o PCs en la red local).
@@ -164,22 +156,21 @@ Variables de entorno opcionales para pruebas (no se persisten en `config.json`):
 
 ## 5. Arranque automático y silencioso en Windows (sin consola visible)
 
-1. Compile el proyecto con `scripts\build.bat`.
-2. Inicie el servicio en segundo plano con `scripts\start-service.bat` (lanza `scripts\start-service.vbs` usando `WScript.Shell.Run ..., 0, False`, sin ventana de terminal visible) y espera hasta 45 segundos a que `/api/health` responda.
-3. Active el arranque automático al iniciar Windows con `scripts\install-autostart.bat`, que crea un acceso directo en la carpeta **Inicio** apuntando a `wscript.exe` con `start-service.vbs`.
+Todo se maneja con **2 scripts** en `scripts/`:
+
+1. Ejecute **`scripts\iniciar.bat`** (doble clic):
+   - Si el frontend o el backend aún no están compilados, los compila automáticamente.
+   - Registra el acceso directo en la carpeta **Inicio** de Windows (`conhost.exe --headless`) para que el servicio arranque oculto automáticamente al reiniciar la PC.
+   - Levanta el servicio en segundo plano sin ventana de consola y cierra la terminal en cuanto `/api/health` responde.
+2. Ejecute **`scripts\detener.bat`** cuando desee detener el servicio y desactivar el inicio automático.
 
 Scripts de operación:
 
 | Acción | Comando |
 |---|---|
-| Compilar todo (frontend + release Rust) | `scripts\build.bat` |
-| Iniciar oculto (sin consola) | `scripts\start-service.bat` |
-| Diagnóstico con consola visible | `scripts\start-console.bat` |
-| Consultar estado (puerto 8090) | `scripts\status.bat` |
-| Detener servicio | `scripts\stop-service.bat` |
-| Reiniciar servicio | `scripts\restart-service.bat` |
-| Instalar inicio automático con Windows | `scripts\install-autostart.bat` |
-| Quitar inicio automático | `scripts\uninstall-autostart.bat` |
+| Compilar (si falta), iniciar oculto y activar inicio automático | `scripts\iniciar.bat` |
+| Forzar recompilación tras cambios de código y reiniciar | `scripts\iniciar.bat --rebuild` |
+| Detener servicio y quitar inicio automático | `scripts\detener.bat` |
 | Revisar registro de eventos/errores | `logs\service.log` |
 
 ---
@@ -231,7 +222,7 @@ El sistema ofrece **impresión directa ESC/POS 80 mm** (sin diálogo del navegad
 - **Agente Puente Local para VPS (`pases-print-agent.exe`):**
   1. En **Configuración → Impresión → Agentes Puente**, cree un agente (ej. `PUENTE RECEPCIÓN`) y pulse **Copiar `print-agent.json`**.
   2. Guarde ese JSON en `data\print-agent.json` en una PC dentro de la red del hotel.
-  3. Ejecute `scripts\start-print-agent.bat` (o instale su arranque automático oculto con `scripts\install-print-agent-autostart.bat`). El agente aparecerá **En línea** y ejecutará impresiones TCP `IP:Puerto` y USB locales enviadas desde el VPS.
+  3. Ejecute `scripts\iniciar.bat`: al detectar `data\print-agent.json`, levantará también el Agente Puente oculto en segundo plano (y lo dejará en inicio automático). El agente aparecerá **En línea** y ejecutará impresiones TCP `IP:Puerto` y USB locales enviadas desde el VPS.
 
 ---
 
@@ -301,5 +292,6 @@ Eventos emitidos en vivo por Socket.IO (`realtime` y nombre específico): `pass.
   - Ajuste de `ticket_font_scale` y verificación en `POST /api/passes/:id/print`.
   - Handshake real de **Socket.IO** (`/socket.io/?EIO=4`) y recepción en vivo del evento `pass.created` mediante `socket.io-client`.
   - Validación de Service Worker PWA (`pases-jardines-v2`, *network-first*) y diseño móvil a ancho completo (`100%`).
-#   P a s e - C o n s u m i b l e  
+#   P a s e - C o n s u m i b l e 
+ 
  

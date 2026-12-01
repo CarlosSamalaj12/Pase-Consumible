@@ -159,7 +159,7 @@ async fn root_placeholder() -> Html<&'static str> {
          <body style=\"font-family:Georgia,serif;background:#F7F4EE;color:#1F2421;padding:48px\">\
          <h1>Pases Jardines del Lago</h1>\
          <p>El servicio de API esta activo, pero el frontend aun no esta compilado.</p>\
-         <p>Ejecute <strong>scripts/build.bat</strong> o <code>cd frontend &amp;&amp; npm install &amp;&amp; npm run build</code>.</p>\
+         <p>Ejecute <strong>scripts/iniciar.bat</strong> o <code>cd frontend &amp;&amp; npm install &amp;&amp; npm run build</code>.</p>\
          </body></html>",
     )
 }
