@@ -1,0 +1,11 @@
+pub mod auth;
+pub mod catalogs;
+pub mod dashboard;
+pub mod health;
+pub mod passes;
+pub mod permissions;
+pub mod printers;
+pub mod reports;
+pub mod settings;
+pub mod terminals;
+pub mod users;

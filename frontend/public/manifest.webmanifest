@@ -1,0 +1,59 @@
+{
+  "id": "/",
+  "name": "Pase Consumible · Jardines del Lago",
+  "short_name": "Pase Consumible",
+  "description": "Emisión, liquidación y reportes de pases consumibles del hotel.",
+  "lang": "es-GT",
+  "dir": "ltr",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#F7F4EE",
+  "theme_color": "#2F4F3E",
+  "categories": ["business", "productivity"],
+  "prefer_related_applications": false,
+  "icons": [
+    {
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Recepción",
+      "short_name": "Recepción",
+      "description": "Emitir un pase consumible",
+      "url": "/recepcion",
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Caja",
+      "short_name": "Caja",
+      "description": "Liquidar consumos y reimprimir",
+      "url": "/caja",
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Reportes",
+      "short_name": "Reportes",
+      "description": "Consultar y exportar reportes",
+      "url": "/reportes",
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }]
+    }
+  ]
+}

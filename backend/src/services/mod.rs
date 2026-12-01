@@ -1,0 +1,9 @@
+pub mod auth_service;
+pub mod catalog_service;
+pub mod dashboard_service;
+pub mod pass_service;
+pub mod printer_service;
+pub mod report_service;
+pub mod settings_service;
+pub mod terminal_service;
+pub mod user_service;
