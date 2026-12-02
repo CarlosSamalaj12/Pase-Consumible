@@ -20,6 +20,7 @@ pub const PERMISSIONS: &[PermissionDef] = &[
     PermissionDef { key: "cashier.liquidate", label: "Registrar consumo y liquidar", group: "Caja" },
     PermissionDef { key: "reports.view", label: "Ver reportes", group: "Reportes" },
     PermissionDef { key: "reports.export", label: "Exportar reportes a Excel", group: "Reportes" },
+    PermissionDef { key: "reports.verify", label: "Verificar pases (check en reportes)", group: "Reportes" },
     PermissionDef { key: "catalogs.view", label: "Ver catalogos del negocio", group: "Catalogos" },
     PermissionDef { key: "catalogs.manage", label: "Administrar catalogos y tarifas", group: "Catalogos" },
     PermissionDef { key: "settings.view", label: "Ver configuracion", group: "Sistema" },
@@ -70,6 +71,7 @@ pub fn default_allowed(role: &str, permission: &str) -> bool {
                 | "cashier.view"
                 | "reports.view"
                 | "reports.export"
+                | "reports.verify"
                 | "catalogs.view"
         ),
         _ => false,

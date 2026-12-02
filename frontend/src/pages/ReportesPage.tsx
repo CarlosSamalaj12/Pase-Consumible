@@ -5,12 +5,13 @@ import { Field, Select, TextInput } from '../components/Field';
 import { PageHeader } from '../components/PageHeader';
 import { StatsStrip } from '../components/StatsStrip';
 import { StatusBadge } from '../components/StatusBadge';
+import { VerifyCheck } from '../components/VerifyCheck';
 import { useAuth } from '../hooks/useAuth';
 import { useRealtime } from '../hooks/useRealtime';
 import { useToast } from '../hooks/useToast';
 import { api, ApiError } from '../services/api';
 import { exportPassesToExcel } from '../services/exportExcel';
-import type { CatalogBundle, PassListResponse, SellerOption } from '../types';
+import type { CatalogBundle, Pass, PassListResponse, SellerOption } from '../types';
 import { formatDateTime, formatMoney, today } from '../utils/format';
 
 interface ReportFilters {
@@ -19,6 +20,7 @@ interface ReportFilters {
   time_from: string;
   time_to: string;
   status: string;
+  verified: string;
   service_type_id: number | '';
   area_id: number | '';
   payment_method_id: number | '';
@@ -41,6 +43,7 @@ function initialFilters(): ReportFilters {
     time_from: '',
     time_to: '',
     status: '',
+    verified: '',
     service_type_id: '',
     area_id: '',
     payment_method_id: '',
@@ -59,6 +62,7 @@ export function ReportesPage() {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
   const [exporting, setExporting] = useState(false);
+  const [verifyBusyId, setVerifyBusyId] = useState<number | null>(null);
   const [showFilters, setShowFilters] = useState(false);
 
   const load = useCallback(async () => {
@@ -105,6 +109,27 @@ export function ReportesPage() {
 
   const updateFilter = <K extends keyof ReportFilters>(key: K, value: ReportFilters[K]) => {
     setFilters((current) => ({ ...current, [key]: value }));
+  };
+
+  const handleToggleVerify = async (pass: Pass, nextVerified: boolean) => {
+    setVerifyBusyId(pass.id);
+    try {
+      await api.passes.verify(pass.id, nextVerified);
+      notify(
+        nextVerified
+          ? `Pase N° ${pass.folio} marcado como verificado.`
+          : `Verificación removida del pase N° ${pass.folio}.`,
+        'success',
+      );
+      await load();
+    } catch (err) {
+      notify(
+        err instanceof ApiError ? err.message : 'No se pudo actualizar la verificación.',
+        'error',
+      );
+    } finally {
+      setVerifyBusyId(null);
+    }
   };
 
   const handleExport = async () => {
@@ -247,12 +272,22 @@ export function ReportesPage() {
               onChange={(event) => updateFilter('status', event.target.value)}
             >
               <option value="">Todos</option>
-              <option value="EMITIDO">Emitido</option>
-              <option value="LIQUIDADO">Liquidado</option>
+              <option value="EMITIDO">No consumido</option>
+              <option value="LIQUIDADO">Consumido</option>
               <option value="ANULADO">Anulado</option>
             </Select>
           </Field>
-          <Field label="Vendedor">
+          <Field label="Verificado">
+            <Select
+              value={filters.verified}
+              onChange={(event) => updateFilter('verified', event.target.value)}
+            >
+              <option value="">Todos</option>
+              <option value="1">Verificados</option>
+              <option value="0">Sin verificar</option>
+            </Select>
+          </Field>
+          <Field label="Quien emitió">
             <Select
               value={filters.seller_id}
               onChange={(event) =>
@@ -311,7 +346,8 @@ export function ReportesPage() {
                 <th>Área consumo</th>
                 <th>No. CHK</th>
                 <th>Estado</th>
-                <th>Vendedor</th>
+                <th>Quien Emitió</th>
+                <th>Verificado</th>
               </tr>
             </thead>
             <tbody>
@@ -336,7 +372,17 @@ export function ReportesPage() {
                   <td>
                     <StatusBadge status={pass.status} />
                   </td>
-                  <td>{pass.seller_name}</td>
+                  <td>
+                    <span className="seller-pill">{pass.seller_name}</span>
+                  </td>
+                  <td className="verify-cell">
+                    <VerifyCheck
+                      pass={pass}
+                      canVerify={can('reports.verify')}
+                      loading={verifyBusyId === pass.id}
+                      onToggle={(next) => void handleToggleVerify(pass, next)}
+                    />
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -348,7 +394,15 @@ export function ReportesPage() {
             <article key={pass.id} className="pass-mobile-card">
               <div className="pass-mobile-head">
                 <span className="mono cell-strong">N° {pass.folio}</span>
-                <StatusBadge status={pass.status} />
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                  <StatusBadge status={pass.status} />
+                  <VerifyCheck
+                    pass={pass}
+                    canVerify={can('reports.verify')}
+                    loading={verifyBusyId === pass.id}
+                    onToggle={(next) => void handleToggleVerify(pass, next)}
+                  />
+                </div>
               </div>
               <div className="pass-mobile-name">{pass.customer_name}</div>
               <div className="pass-mobile-meta">
@@ -357,7 +411,9 @@ export function ReportesPage() {
                   {pass.service_name} · {pass.area_name} · {pass.payment_name}
                 </span>
                 <span>
-                  Vendedor: {pass.seller_name} · Factura: {pass.requires_invoice ? 'SÍ' : 'NO'}
+                  Quien emitió: <strong>{pass.seller_name}</strong> · Factura:{' '}
+                  {pass.requires_invoice ? 'SÍ' : 'NO'}
+                  {pass.verified ? ' · Verificado ✓' : ''}
                 </span>
               </div>
               <div className="pass-mobile-metrics">

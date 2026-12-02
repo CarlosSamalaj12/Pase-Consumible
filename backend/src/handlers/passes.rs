@@ -6,7 +6,7 @@ use crate::error::ApiError;
 use crate::models::auth::AuthUser;
 use crate::models::pass::{
     CancelInput, CreatePassInput, LiquidateInput, PassDetail, PassFilters, PassListResponse,
-    PassWithDaily, PrintTicket, UpdatePassInput,
+    PassWithDaily, PrintTicket, SetStatusInput, UpdatePassInput, VerifyInput,
 };
 use crate::models::printer::{DirectPrintInput, DirectPrintResponse};
 use crate::services::{pass_service, printer_service};
@@ -67,6 +67,26 @@ pub async fn cancel(
 ) -> Result<Json<PassWithDaily>, ApiError> {
     state.require(&user, "passes.cancel")?;
     Ok(Json(pass_service::cancel(&state, &user, id, input)?))
+}
+
+pub async fn set_status(
+    State(state): State<AppState>,
+    user: AuthUser,
+    Path(id): Path<i64>,
+    Json(input): Json<SetStatusInput>,
+) -> Result<Json<PassWithDaily>, ApiError> {
+    state.require(&user, "cashier.liquidate")?;
+    Ok(Json(pass_service::set_status(&state, &user, id, input)?))
+}
+
+pub async fn verify(
+    State(state): State<AppState>,
+    user: AuthUser,
+    Path(id): Path<i64>,
+    Json(input): Json<VerifyInput>,
+) -> Result<Json<PassWithDaily>, ApiError> {
+    state.require(&user, "reports.verify")?;
+    Ok(Json(pass_service::verify(&state, &user, id, input)?))
 }
 
 pub async fn print(

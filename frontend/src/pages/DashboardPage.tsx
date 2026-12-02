@@ -97,7 +97,7 @@ export function DashboardPage() {
           <div className="kpi-label">Consumo en caja</div>
           <div className="kpi-value mono">{formatMoney(summary?.consumption_total ?? 0)}</div>
           <div className="kpi-meta">
-            {summary?.liquidated ?? 0} liquidado(s) · {summary?.emitted ?? 0} pendiente(s)
+            {summary?.liquidated ?? 0} consumido(s) · {summary?.emitted ?? 0} no consumido(s)
           </div>
         </div>
         <div className="kpi-card">

@@ -164,6 +164,18 @@ export const api = {
         body: JSON.stringify({ reason: reason || null }),
       });
     },
+    setStatus(id: number, status: 'EMITIDO' | 'LIQUIDADO'): Promise<PassWithDaily> {
+      return request(`/passes/${id}/status`, {
+        method: 'PATCH',
+        body: JSON.stringify({ status }),
+      });
+    },
+    verify(id: number, verified: boolean): Promise<PassWithDaily> {
+      return request(`/passes/${id}/verify`, {
+        method: 'PATCH',
+        body: JSON.stringify({ verified }),
+      });
+    },
     print(id: number): Promise<PrintTicket> {
       return request(`/passes/${id}/print`, { method: 'POST' });
     },

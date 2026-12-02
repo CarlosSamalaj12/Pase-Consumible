@@ -6,6 +6,7 @@ import { Modal } from '../components/Modal';
 import { PageHeader } from '../components/PageHeader';
 import { StatsStrip } from '../components/StatsStrip';
 import { StatusBadge } from '../components/StatusBadge';
+import { VerifyCheck } from '../components/VerifyCheck';
 import { useAuth } from '../hooks/useAuth';
 import { usePrinters } from '../hooks/usePrinters';
 import { useRealtime } from '../hooks/useRealtime';
@@ -232,6 +233,7 @@ function PassModal({
 
       <div className="readonly-grid">
         <ReadOnly label="Folio" value={`N° ${pass.folio}`} />
+        <ReadOnly label="Quien emitió" value={pass.seller_name} />
         <ReadOnly label="Servicio" value={pass.service_name} />
         <ReadOnly label="Cliente" value={pass.customer_name} />
         <ReadOnly label="Área" value={pass.area_name} />
@@ -241,9 +243,17 @@ function PassModal({
         <ReadOnly label="Factura" value={pass.requires_invoice ? 'SÍ' : 'NO'} />
         <ReadOnly
           label="Consumo registrado"
-          value={pass.monto_cuenta !== null ? formatMoney(pass.monto_cuenta) : 'Sin liquidar'}
+          value={pass.monto_cuenta !== null ? formatMoney(pass.monto_cuenta) : 'No consumido'}
         />
         <ReadOnly label="No. CHK" value={pass.no_chk ?? '—'} />
+        <ReadOnly
+          label="Verificado"
+          value={
+            pass.verified
+              ? `SÍ · ${pass.verified_by ?? 'Reportes'} (${formatDateTime(pass.verified_at)})`
+              : 'Pendiente'
+          }
+        />
         <ReadOnly
           label="Diferencia (consumo - pase)"
           value={totalDifference !== null ? formatMoney(totalDifference) : '—'}
@@ -459,8 +469,9 @@ function PassModal({
 }
 
 export function CajaPage() {
-  const { can, canAny } = useAuth();
+  const { can, canAny, user } = useAuth();
   const { printPass } = usePrinters();
+  const { notify } = useToast();
   const [catalogs, setCatalogs] = useState<CatalogBundle | null>(null);
   const [filters, setFilters] = useState<CajaFilters>({
     date_from: today(),
@@ -474,6 +485,8 @@ export function CajaPage() {
   const [data, setData] = useState<PassListResponse | null>(null);
   const [active, setActive] = useState<ActivePass | null>(null);
   const [showMoreFilters, setShowMoreFilters] = useState(false);
+  const [statusBusyId, setStatusBusyId] = useState<number | null>(null);
+  const [verifyBusyId, setVerifyBusyId] = useState<number | null>(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
 
@@ -518,6 +531,11 @@ export function CajaPage() {
   );
 
   const areas = useMemo(() => catalogs?.areas ?? [], [catalogs]);
+  const todayDate = today();
+  const canModifyLiquidation = (pass: Pass) =>
+    pass.status !== 'ANULADO' &&
+    can('cashier.liquidate') &&
+    (user?.role === 'ADMIN' || pass.business_date === todayDate);
 
   const statusCounts = useMemo(() => {
     const rows = data?.rows ?? [];
@@ -533,12 +551,55 @@ export function CajaPage() {
     setFilters((current) => ({ ...current, [key]: value }));
   };
 
+  const handleStatusChange = async (pass: Pass, nextStatus: 'EMITIDO' | 'LIQUIDADO') => {
+    if (pass.status === nextStatus) return;
+    setStatusBusyId(pass.id);
+    try {
+      await api.passes.setStatus(pass.id, nextStatus);
+      notify(
+        nextStatus === 'LIQUIDADO'
+          ? `Pase N° ${pass.folio} marcado como Consumido.`
+          : `Pase N° ${pass.folio} devuelto a No consumido.`,
+        'success',
+      );
+      await load();
+    } catch (err) {
+      notify(
+        err instanceof ApiError ? err.message : 'No se pudo actualizar el estado del pase.',
+        'error',
+      );
+    } finally {
+      setStatusBusyId(null);
+    }
+  };
+
+  const handleToggleVerify = async (pass: Pass, nextVerified: boolean) => {
+    setVerifyBusyId(pass.id);
+    try {
+      await api.passes.verify(pass.id, nextVerified);
+      notify(
+        nextVerified
+          ? `Pase N° ${pass.folio} marcado como verificado.`
+          : `Verificación removida del pase N° ${pass.folio}.`,
+        'success',
+      );
+      await load();
+    } catch (err) {
+      notify(
+        err instanceof ApiError ? err.message : 'No se pudo actualizar la verificación.',
+        'error',
+      );
+    } finally {
+      setVerifyBusyId(null);
+    }
+  };
+
   return (
     <div className="page">
       <PageHeader
         eyebrow="Caja · Tiempo real"
         title="Consumo y liquidación"
-        subtitle="Registre área de consumo, cuenta y No. CHK. Los datos originales permanecen protegidos."
+        subtitle="Cambie el estado de No consumido a Consumido o registre área, cuenta y No. CHK."
       />
 
       <StatsStrip totals={data?.totals ?? EMPTY_TOTALS} />
@@ -549,7 +610,7 @@ export function CajaPage() {
             { value: '', label: 'Todos', count: filters.status === '' ? statusCounts.all : null },
             {
               value: 'EMITIDO',
-              label: 'Pendientes',
+              label: 'No consumidos',
               count:
                 filters.status === '' || filters.status === 'EMITIDO'
                   ? statusCounts.emitted
@@ -557,7 +618,7 @@ export function CajaPage() {
             },
             {
               value: 'LIQUIDADO',
-              label: 'Liquidados',
+              label: 'Consumidos',
               count:
                 filters.status === '' || filters.status === 'LIQUIDADO'
                   ? statusCounts.liquidated
@@ -606,7 +667,7 @@ export function CajaPage() {
               className="search-input"
               value={filters.q}
               onChange={(event) => updateFilter('q', event.target.value)}
-              placeholder="Buscar folio, cliente o No. CHK..."
+              placeholder="Buscar folio, cliente, quien emitió o No. CHK..."
             />
             {filters.q ? (
               <button
@@ -716,6 +777,7 @@ export function CajaPage() {
                 <th>Folio</th>
                 <th>Hora</th>
                 <th>Cliente</th>
+                <th>Quien Emitió</th>
                 <th>Servicio</th>
                 <th>Área</th>
                 <th>Pago</th>
@@ -724,6 +786,7 @@ export function CajaPage() {
                 <th>Consumo</th>
                 <th>No. CHK</th>
                 <th>Estado</th>
+                <th>Verificado</th>
                 <th>Acciones</th>
               </tr>
             </thead>
@@ -732,6 +795,8 @@ export function CajaPage() {
                 const canPrint =
                   (pass.print_count === 0 && canAny(['passes.view', 'cashier.view'])) ||
                   (pass.print_count > 0 && can('passes.reprint'));
+                const canChangeStatus = canModifyLiquidation(pass);
+                const canVerify = can('reports.verify');
                 return (
                   <tr
                     key={pass.id}
@@ -744,6 +809,9 @@ export function CajaPage() {
                       <span className="cell-strong">{pass.customer_name}</span>
                       <span className="cell-sub">{pass.requires_invoice ? 'Factura' : 'Sin factura'}</span>
                     </td>
+                    <td>
+                      <span className="seller-pill">{pass.seller_name}</span>
+                    </td>
                     <td>{pass.service_name}</td>
                     <td>{pass.area_name}</td>
                     <td>{pass.payment_name}</td>
@@ -755,8 +823,36 @@ export function CajaPage() {
                       {pass.monto_cuenta !== null ? formatMoney(pass.monto_cuenta) : '—'}
                     </td>
                     <td className="mono">{pass.no_chk ?? '—'}</td>
-                    <td>
-                      <StatusBadge status={pass.status} />
+                    <td onClick={(event) => event.stopPropagation()}>
+                      {canChangeStatus ? (
+                        <select
+                          className={`status-inline-select ${
+                            pass.status === 'LIQUIDADO' ? 'is-consumed' : 'is-pending'
+                          }`}
+                          value={pass.status}
+                          disabled={statusBusyId === pass.id}
+                          aria-label={`Estado del pase ${pass.folio}`}
+                          onChange={(event) =>
+                            void handleStatusChange(
+                              pass,
+                              event.target.value as 'EMITIDO' | 'LIQUIDADO',
+                            )
+                          }
+                        >
+                          <option value="EMITIDO">No consumido</option>
+                          <option value="LIQUIDADO">Consumido</option>
+                        </select>
+                      ) : (
+                        <StatusBadge status={pass.status} />
+                      )}
+                    </td>
+                    <td className="verify-cell" onClick={(event) => event.stopPropagation()}>
+                      <VerifyCheck
+                        pass={pass}
+                        canVerify={canVerify}
+                        loading={verifyBusyId === pass.id}
+                        onToggle={(next) => void handleToggleVerify(pass, next)}
+                      />
                     </td>
                     <td className="cell-actions" onClick={(event) => event.stopPropagation()}>
                       <button
@@ -766,7 +862,7 @@ export function CajaPage() {
                       >
                         Ver
                       </button>
-                      {pass.status !== 'ANULADO' && can('cashier.liquidate') ? (
+                      {canChangeStatus ? (
                         <button
                           type="button"
                           className="text-button text-accent"
@@ -826,7 +922,38 @@ export function CajaPage() {
                   <span className="folio-pill mono">
                     N° {pass.folio} · {formatTime(pass.created_at)}
                   </span>
-                  <StatusBadge status={pass.status} />
+                  <div
+                    style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}
+                    onClick={(event) => event.stopPropagation()}
+                  >
+                    {canModifyLiquidation(pass) ? (
+                      <select
+                        className={`status-inline-select ${
+                          pass.status === 'LIQUIDADO' ? 'is-consumed' : 'is-pending'
+                        }`}
+                        value={pass.status}
+                        disabled={statusBusyId === pass.id}
+                        aria-label={`Estado del pase ${pass.folio}`}
+                        onChange={(event) =>
+                          void handleStatusChange(
+                            pass,
+                            event.target.value as 'EMITIDO' | 'LIQUIDADO',
+                          )
+                        }
+                      >
+                        <option value="EMITIDO">No consumido</option>
+                        <option value="LIQUIDADO">Consumido</option>
+                      </select>
+                    ) : (
+                      <StatusBadge status={pass.status} />
+                    )}
+                    <VerifyCheck
+                      pass={pass}
+                      canVerify={can('reports.verify')}
+                      loading={verifyBusyId === pass.id}
+                      onToggle={(next) => void handleToggleVerify(pass, next)}
+                    />
+                  </div>
                 </div>
                 <div className="pass-mobile-title-row">
                   <div className="pass-mobile-name">{pass.customer_name}</div>
@@ -845,6 +972,10 @@ export function CajaPage() {
                   <span>
                     {pass.service_name} · {pass.area_name} · {pass.payment_name} · A{pass.adults} N
                     {pass.children}
+                  </span>
+                  <span>
+                    Quien emitió: <strong>{pass.seller_name}</strong>
+                    {pass.verified ? ` · Verificado ✓` : ''}
                   </span>
                 </div>
                 <div className="pass-mobile-metrics">
@@ -871,7 +1002,7 @@ export function CajaPage() {
                   className="pass-mobile-actions-grid"
                   onClick={(event) => event.stopPropagation()}
                 >
-                  {pass.status !== 'ANULADO' && can('cashier.liquidate') ? (
+                  {canModifyLiquidation(pass) ? (
                     <Button
                       className="mobile-primary-cta"
                       onClick={() => setActive({ pass, mode: 'liquidate' })}

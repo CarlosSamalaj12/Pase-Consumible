@@ -28,6 +28,9 @@ pub struct Pass {
     pub cancelled_at: Option<String>,
     pub cancelled_by: Option<String>,
     pub cancel_reason: Option<String>,
+    pub verified: bool,
+    pub verified_at: Option<String>,
+    pub verified_by: Option<String>,
     pub print_count: i64,
     pub reprint_count: i64,
     pub created_at: String,
@@ -63,6 +66,9 @@ impl Pass {
             cancelled_at: row.get("cancelled_at")?,
             cancelled_by: row.get("cancelled_by")?,
             cancel_reason: row.get("cancel_reason")?,
+            verified: row.get::<_, i64>("verified").unwrap_or(0) != 0,
+            verified_at: row.get("verified_at").ok().flatten(),
+            verified_by: row.get("verified_by").ok().flatten(),
             print_count: row.get("print_count")?,
             reprint_count: row.get("reprint_count")?,
             created_at: row.get("created_at")?,
@@ -179,6 +185,16 @@ pub struct CancelInput {
     pub reason: Option<String>,
 }
 
+#[derive(Debug, Clone, Deserialize)]
+pub struct VerifyInput {
+    pub verified: bool,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct SetStatusInput {
+    pub status: String,
+}
+
 /// Filtros compartidos por la bandeja de caja/recepcion y reportes.
 #[derive(Debug, Clone, Default, Deserialize)]
 pub struct PassFilters {
@@ -187,6 +203,7 @@ pub struct PassFilters {
     pub time_from: Option<String>,
     pub time_to: Option<String>,
     pub status: Option<String>,
+    pub verified: Option<String>,
     pub service_type_id: Option<i64>,
     pub area_id: Option<i64>,
     pub payment_method_id: Option<i64>,
@@ -197,6 +214,14 @@ pub struct PassFilters {
 }
 
 impl PassFilters {
+    pub fn verified_flag(&self) -> Option<i64> {
+        match self.verified.as_deref().map(str::trim) {
+            Some(v) if v.eq_ignore_ascii_case("1") || v.eq_ignore_ascii_case("true") || v.eq_ignore_ascii_case("SI") => Some(1),
+            Some(v) if v.eq_ignore_ascii_case("0") || v.eq_ignore_ascii_case("false") || v.eq_ignore_ascii_case("NO") => Some(0),
+            _ => None,
+        }
+    }
+
     pub fn normalized(mut self, default_date: &str) -> Self {
         self.date_from = clean_date(self.date_from, default_date);
         self.date_to = clean_date(self.date_to, default_date);

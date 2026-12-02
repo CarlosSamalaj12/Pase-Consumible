@@ -3724,8 +3724,125 @@ body.modal-open {
   border-top: 1px solid var(--line);
 }
 
+.quick-ip-box {
+  background: var(--cream);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  padding: 1rem 1.1rem;
+  margin-bottom: 1.15rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+.quick-ip-grid {
+  display: grid;
+  grid-template-columns: minmax(180px, 1.4fr) minmax(150px, 1.1fr) 110px auto;
+  gap: 0.75rem;
+  align-items: end;
+}
+
+.quick-ip-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.seller-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.2rem 0.55rem;
+  border-radius: 6px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  background: rgba(47, 79, 62, 0.11);
+  color: var(--forest-dark);
+  border: 1px solid rgba(47, 79, 62, 0.22);
+  white-space: nowrap;
+}
+
+.status-inline-select {
+  appearance: none;
+  -webkit-appearance: none;
+  border-radius: 999px;
+  padding: 0.24rem 1.45rem 0.24rem 0.65rem;
+  font-family: inherit;
+  font-size: 0.74rem;
+  font-weight: 700;
+  cursor: pointer;
+  border: 1px solid transparent;
+  background-repeat: no-repeat;
+  background-position: right 0.45rem center;
+  background-size: 10px 6px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath fill='%231f2421' d='M1 1l4 4 4-4'/%3E%3C/svg%3E");
+  transition: filter 0.15s ease, border-color 0.15s ease;
+}
+
+.status-inline-select.is-pending {
+  background-color: rgba(166, 106, 46, 0.14);
+  color: #7c4c1c;
+  border-color: rgba(166, 106, 46, 0.35);
+}
+
+.status-inline-select.is-consumed {
+  background-color: rgba(46, 125, 50, 0.14);
+  color: #1f5c23;
+  border-color: rgba(46, 125, 50, 0.35);
+}
+
+.status-inline-select:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+.verify-check-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  border: 1.5px solid var(--line);
+  background: var(--paper);
+  color: transparent;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease, transform 0.1s ease;
+}
+
+.verify-check-btn:hover:not(:disabled) {
+  border-color: var(--emerald);
+  background: rgba(46, 125, 50, 0.08);
+}
+
+.verify-check-btn.is-verified {
+  background: rgba(46, 125, 50, 0.14);
+  border-color: var(--emerald);
+  color: var(--emerald);
+}
+
+.verify-check-btn:disabled {
+  cursor: default;
+  opacity: 0.85;
+}
+
+.verify-check-btn.is-readonly:not(.is-verified) {
+  background: transparent;
+  border-color: var(--line-soft);
+  opacity: 0.5;
+}
+
+.verify-cell {
+  text-align: center;
+}
+
 @media (max-width: 767px) {
   .printer-cards-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .quick-ip-grid {
     grid-template-columns: 1fr;
   }
 }

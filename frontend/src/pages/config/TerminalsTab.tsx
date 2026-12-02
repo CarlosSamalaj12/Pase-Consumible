@@ -163,8 +163,9 @@ export function TerminalsTab() {
             <h2>Terminales autorizadas</h2>
             <p className="section-description">
               Cada PC que use la aplicación se registra con su sistema, navegador, IP y pantalla.
-              El administrador debe autorizarla antes de que pueda operar. La impresora asignada
-              aquí es la referencia de ese equipo al abrir el diálogo de impresión.
+              El administrador debe autorizarla antes de que pueda operar. Si asigna una impresora
+              de red (IP:Puerto) o USB desde <strong>Configuración → Impresión</strong>, ese equipo
+              imprimirá directo sin abrir diálogo del navegador.
             </p>
           </div>
           <span className="section-hint">Por equipo</span>
@@ -409,10 +410,9 @@ export function TerminalsTab() {
         ) : null}
 
         <p className="card-note">
-          Los navegadores no permiten elegir la impresora automáticamente ni leer el nombre del
-          equipo por privacidad. Por eso se guardan los datos visibles (IP, sistema, navegador,
-          pantalla, CPU y memoria) y el nombre se puede editar. Al imprimir, seleccione la
-          impresora configurada para esta terminal en el diálogo de Windows.
+          Si deja «Usar impresora predeterminada», la terminal usará la impresora marcada como
+          predeterminada en <strong>Configuración → Impresión</strong> (por ejemplo, una impresora
+          de red IP:Puerto 9100). También puede asignar una impresora específica por equipo.
         </p>
       </section>
     </div>

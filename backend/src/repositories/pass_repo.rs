@@ -18,9 +18,11 @@ const FILTER_WHERE: &str = r#"
         OR customer_name LIKE ?8
         OR CAST(folio AS TEXT) LIKE ?8
         OR COALESCE(no_chk, '') LIKE ?8
+        OR seller_name LIKE ?8
     )
     AND (?9 IS NULL OR substr(created_at, 12, 5) >= ?9)
     AND (?10 IS NULL OR substr(created_at, 12, 5) <= ?10)
+    AND (?11 IS NULL OR COALESCE(verified, 0) = ?11)
 "#;
 
 const TOTALS_SELECT: &str = r#"
@@ -34,7 +36,7 @@ const TOTALS_SELECT: &str = r#"
 
 pub fn list(conn: &Connection, filters: &PassFilters) -> Result<Vec<Pass>, ApiError> {
     let sql = format!(
-        "SELECT * FROM passes WHERE {FILTER_WHERE} ORDER BY id DESC LIMIT ?11 OFFSET ?12"
+        "SELECT * FROM passes WHERE {FILTER_WHERE} ORDER BY id DESC LIMIT ?12 OFFSET ?13"
     );
     let mut stmt = conn.prepare(&sql)?;
     let rows = stmt
@@ -50,6 +52,7 @@ pub fn list(conn: &Connection, filters: &PassFilters) -> Result<Vec<Pass>, ApiEr
                 filters.q.as_deref(),
                 filters.time_from.as_deref(),
                 filters.time_to.as_deref(),
+                filters.verified_flag(),
                 filters.limit.unwrap_or(200),
                 filters.offset.unwrap_or(0),
             ],
@@ -74,6 +77,7 @@ pub fn totals(conn: &Connection, filters: &PassFilters) -> Result<PassTotals, Ap
             filters.q.as_deref(),
             filters.time_from.as_deref(),
             filters.time_to.as_deref(),
+            filters.verified_flag(),
         ],
         |row| {
             Ok(PassTotals {
@@ -234,6 +238,66 @@ pub fn cancel(
     )?;
     if affected == 0 {
         return Err(ApiError::conflict("El pase ya estaba anulado o no existe."));
+    }
+    Ok(())
+}
+
+pub fn set_consumption_status(
+    conn: &Connection,
+    id: i64,
+    consumed: bool,
+    actor_name: &str,
+    now: &str,
+) -> Result<(), ApiError> {
+    let affected = if consumed {
+        conn.execute(
+            "UPDATE passes SET
+                status = 'LIQUIDADO',
+                area_consumo = COALESCE(area_consumo, area_name),
+                monto_cuenta = COALESCE(monto_cuenta, total),
+                liquidated_at = COALESCE(liquidated_at, ?2),
+                liquidated_by = COALESCE(liquidated_by, ?3)
+             WHERE id = ?1 AND status <> 'ANULADO'",
+            params![id, now, actor_name],
+        )?
+    } else {
+        conn.execute(
+            "UPDATE passes SET
+                status = 'EMITIDO',
+                area_consumo = NULL,
+                monto_cuenta = NULL,
+                no_chk = NULL,
+                liquidated_at = NULL,
+                liquidated_by = NULL
+             WHERE id = ?1 AND status <> 'ANULADO'",
+            params![id],
+        )?
+    };
+    if affected == 0 {
+        return Err(ApiError::conflict(
+            "No se puede cambiar el estado de un pase anulado o inexistente.",
+        ));
+    }
+    Ok(())
+}
+
+pub fn set_verified(
+    conn: &Connection,
+    id: i64,
+    verified: bool,
+    verified_by: Option<&str>,
+    verified_at: Option<&str>,
+) -> Result<(), ApiError> {
+    let affected = conn.execute(
+        "UPDATE passes SET
+            verified = ?2,
+            verified_by = ?3,
+            verified_at = ?4
+         WHERE id = ?1",
+        params![id, if verified { 1 } else { 0 }, verified_by, verified_at],
+    )?;
+    if affected == 0 {
+        return Err(ApiError::not_found("Pase no encontrado."));
     }
     Ok(())
 }

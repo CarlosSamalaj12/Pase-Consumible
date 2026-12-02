@@ -72,6 +72,13 @@ export function PrintTab() {
   const [form, setForm] = useState<PrinterPayload>(() => emptyPrinterForm('LOCAL'));
   const [savingPrinter, setSavingPrinter] = useState(false);
   const [testingId, setTestingId] = useState<number | null>(null);
+  const [settingDefaultId, setSettingDefaultId] = useState<number | null>(null);
+
+  const [quickName, setQuickName] = useState('');
+  const [quickHost, setQuickHost] = useState('');
+  const [quickPort, setQuickPort] = useState(9100);
+  const [quickAsDefault, setQuickAsDefault] = useState(true);
+  const [savingQuick, setSavingQuick] = useState(false);
 
   const [newAgentName, setNewAgentName] = useState('');
   const [creatingAgent, setCreatingAgent] = useState(false);
@@ -168,10 +175,87 @@ export function PrintTab() {
   };
 
   const openCreateModal = () => {
+    const hasDirectDefault = printers.some(
+      (p) => p.active && p.is_default && p.connection_type !== 'BROWSER',
+    );
     setEditingId(null);
-    setForm(emptyPrinterForm(deploymentMode));
+    setForm({
+      ...emptyPrinterForm(deploymentMode),
+      is_default: !hasDirectDefault,
+    });
     setModalOpen(true);
     setError('');
+  };
+
+  const addQuickIpPrinter = async () => {
+    setError('');
+    const host = quickHost.trim();
+    if (!host) {
+      setError('Indique la dirección IP de la impresora en la red (ej. 192.168.10.56).');
+      return;
+    }
+    const name = quickName.trim() || `IMPRESORA ${host}`;
+    setSavingQuick(true);
+    try {
+      await api.printers.create({
+        name,
+        connection_type: 'NETWORK',
+        delivery_mode: deploymentMode === 'VPS' ? 'BRIDGE' : 'DIRECT',
+        host,
+        port: quickPort > 0 && quickPort <= 65535 ? quickPort : 9100,
+        local_printer_name: '',
+        bridge_agent_id: null,
+        print_logo: true,
+        cut_mode: 'PARTIAL',
+        open_cash_drawer: false,
+        active: true,
+        is_default: quickAsDefault,
+      });
+      setQuickName('');
+      setQuickHost('');
+      setQuickPort(9100);
+      notify(
+        quickAsDefault
+          ? 'Impresora de red agregada y establecida como predeterminada.'
+          : 'Impresora de red agregada al catálogo.',
+        'success',
+      );
+      await load();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'No se pudo agregar la impresora por IP.');
+    } finally {
+      setSavingQuick(false);
+    }
+  };
+
+  const makeDefaultPrinter = async (printer: Printer) => {
+    setSettingDefaultId(printer.id);
+    setError('');
+    try {
+      await api.printers.update(printer.id, {
+        name: printer.name,
+        connection_type: printer.connection_type,
+        delivery_mode: printer.delivery_mode,
+        host: printer.host,
+        port: printer.port,
+        local_printer_name: printer.local_printer_name,
+        bridge_agent_id: printer.bridge_agent_id,
+        print_logo: printer.print_logo,
+        cut_mode: printer.cut_mode,
+        open_cash_drawer: printer.open_cash_drawer,
+        active: true,
+        is_default: true,
+      });
+      notify(`"${printer.name}" es ahora la impresora predeterminada.`, 'success');
+      await load();
+    } catch (err) {
+      notify(
+        err instanceof ApiError ? err.message : 'No se pudo cambiar la impresora predeterminada.',
+        'error',
+      );
+    } finally {
+      setSettingDefaultId(null);
+    }
   };
 
   const openEditModal = (printer: Printer) => {
@@ -342,6 +426,168 @@ export function PrintTab() {
       <section className="card">
         <div className="section-heading">
           <div>
+            <h2>Impresoras de red por IP (80 mm)</h2>
+            <p className="section-description">
+              Agregue sus impresoras térmicas por <strong>IP de red y puerto TCP</strong> (ej.{' '}
+              <span className="mono">192.168.10.56:9100</span>) para imprimir directo por ESC/POS en
+              lugar del navegador web. Puede marcar cualquiera como <strong>predeterminada</strong> o
+              asignarla a cada terminal.
+            </p>
+          </div>
+          {canManage ? (
+            <Button variant="secondary" onClick={openCreateModal}>
+              Avanzado / USB
+            </Button>
+          ) : null}
+        </div>
+
+        {canManage ? (
+          <div className="quick-ip-box">
+            <div className="quick-ip-grid">
+              <Field label="Nombre de la impresora">
+                <TextInput
+                  value={quickName}
+                  onChange={(event) => setQuickName(event.target.value)}
+                  placeholder="Ej. RECEPCIÓN POS-80C"
+                  maxLength={80}
+                />
+              </Field>
+              <Field label="Dirección IP en red" required>
+                <TextInput
+                  value={quickHost}
+                  onChange={(event) => setQuickHost(event.target.value)}
+                  placeholder="Ej. 192.168.10.56"
+                  maxLength={120}
+                />
+              </Field>
+              <Field label="Puerto TCP">
+                <TextInput
+                  type="number"
+                  inputMode="numeric"
+                  min={1}
+                  max={65535}
+                  value={quickPort}
+                  onChange={(event) => setQuickPort(Number(event.target.value) || 9100)}
+                />
+              </Field>
+              <Button onClick={addQuickIpPrinter} loading={savingQuick}>
+                Agregar por IP
+              </Button>
+            </div>
+            <div className="quick-ip-footer">
+              <span className="field-hint">
+                Establecer esta impresora de red como predeterminada al agregarla (reemplaza al
+                navegador web).
+              </span>
+              <Toggle checked={quickAsDefault} onChange={setQuickAsDefault} />
+            </div>
+          </div>
+        ) : null}
+
+        {error && !modalOpen ? <div className="form-error">{error}</div> : null}
+
+        <div className="printer-cards-grid">
+          {printers.map((printer) => {
+            const agent = printer.bridge_agent_id ? agentMap.get(printer.bridge_agent_id) : null;
+            return (
+              <article
+                key={printer.id}
+                className={`printer-card ${printer.active ? '' : 'row-inactive'}`}
+              >
+                <div className="printer-card-head">
+                  <div>
+                    <div className="printer-card-title">{printer.name}</div>
+                    <div className="printer-card-sub mono">
+                      {printer.connection_type === 'NETWORK'
+                        ? `${printer.host}:${printer.port}`
+                        : printer.connection_type === 'LOCAL'
+                          ? printer.local_printer_name
+                          : 'Diálogo de impresión del navegador'}
+                    </div>
+                  </div>
+                  <div className="printer-badges">
+                    {printer.is_default ? (
+                      <span className="status-badge status-ok">Predeterminada</span>
+                    ) : null}
+                    <span className="status-badge status-muted">
+                      {connectionLabel(printer.connection_type)}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="printer-meta-pills">
+                  {printer.connection_type !== 'BROWSER' ? (
+                    <span className="role-chip">
+                      {printer.delivery_mode === 'BRIDGE'
+                        ? agent
+                          ? `Puente: ${agent.name} (${agent.online ? 'En línea' : 'Sin conexión'})`
+                          : 'Puente: Cualquier agente en línea'
+                        : 'Envío directo (Local/VPN)'}
+                    </span>
+                  ) : null}
+                  {printer.connection_type !== 'BROWSER' ? (
+                    <>
+                      <span className="role-chip">
+                        {printer.print_logo ? 'Con logo' : 'Solo texto'}
+                      </span>
+                      <span className="role-chip">{cutLabel(printer.cut_mode)}</span>
+                      {printer.open_cash_drawer ? (
+                        <span className="role-chip">Cajón en efectivo</span>
+                      ) : null}
+                    </>
+                  ) : null}
+                  {!printer.active ? <span className="role-chip">Inactiva</span> : null}
+                </div>
+
+                <div className="printer-card-actions">
+                  {canManage && !printer.is_default ? (
+                    <Button
+                      size="small"
+                      loading={settingDefaultId === printer.id}
+                      onClick={() => void makeDefaultPrinter(printer)}
+                    >
+                      Usar predeterminada
+                    </Button>
+                  ) : null}
+                  <Button
+                    size="small"
+                    variant="secondary"
+                    loading={testingId === printer.id}
+                    onClick={() => void testPrinter(printer)}
+                  >
+                    Probar impresión
+                  </Button>
+                  {canManage ? (
+                    <>
+                      <Button size="small" variant="ghost" onClick={() => openEditModal(printer)}>
+                        Editar
+                      </Button>
+                      <Button
+                        size="small"
+                        variant="danger"
+                        onClick={() => void removePrinter(printer)}
+                      >
+                        Eliminar
+                      </Button>
+                    </>
+                  ) : null}
+                </div>
+              </article>
+            );
+          })}
+        </div>
+
+        {printers.length === 0 ? (
+          <div className="empty-inline">
+            Aún no hay impresoras registradas. Ingrese arriba la IP y puerto de su impresora térmica
+            y pulse «Agregar por IP».
+          </div>
+        ) : null}
+      </section>
+
+      <section className="card">
+        <div className="section-heading">
+          <div>
             <h2>Modo de despliegue e impresión</h2>
             <p className="section-description">
               Elija si el servidor corre en la red local del hotel o en un VPS en la nube. Esto
@@ -403,197 +649,92 @@ export function PrintTab() {
         </div>
       </section>
 
-      <section className="card">
-        <div className="section-heading">
-          <div>
-            <h2>Catálogo de impresoras térmicas (80 mm)</h2>
-            <p className="section-description">
-              Agregue impresoras de red por <strong>IP y Puerto</strong> (ej. 192.168.1.50:9100),
-              impresoras locales <strong>USB/Windows</strong> o modo <strong>Navegador Web</strong>.
-              Luego puede asignarlas por terminal o escogerlas al emitir.
-            </p>
+      {deploymentMode === 'VPS' || agents.length > 0 ? (
+        <section className="card">
+          <div className="section-heading">
+            <div>
+              <h2>Agentes Puente locales (para VPS)</h2>
+              <p className="section-description">
+                Cuando el servidor corre en un VPS, ejecute <span className="mono">pases-print-agent.exe</span>{' '}
+                en una PC dentro de la red del hotel. Un solo agente alcanza todas las impresoras IP:Puerto
+                de la red local, o puede crear varios agentes nombrados para PCs con impresoras USB.
+              </p>
+            </div>
+            <span className="section-hint">Puente VPS → LAN</span>
           </div>
+
           {canManage ? (
-            <Button onClick={openCreateModal}>Agregar impresora</Button>
+            <div className="inline-field" style={{ marginBottom: '1rem' }}>
+              <Field label="Nuevo agente puente" className="agent-name-field">
+                <TextInput
+                  value={newAgentName}
+                  onChange={(event) => setNewAgentName(event.target.value)}
+                  placeholder="Ej. PUENTE RECEPCIÓN"
+                  maxLength={60}
+                />
+              </Field>
+              <Button onClick={createAgent} loading={creatingAgent}>
+                Crear agente
+              </Button>
+            </div>
           ) : null}
-        </div>
 
-        {error && !modalOpen ? <div className="form-error">{error}</div> : null}
-
-        <div className="printer-cards-grid">
-          {printers.map((printer) => {
-            const agent = printer.bridge_agent_id ? agentMap.get(printer.bridge_agent_id) : null;
-            return (
-              <article
-                key={printer.id}
-                className={`printer-card ${printer.active ? '' : 'row-inactive'}`}
-              >
+          <div className="printer-cards-grid">
+            {agents.map((agent) => (
+              <article key={agent.id} className="printer-card">
                 <div className="printer-card-head">
                   <div>
-                    <div className="printer-card-title">{printer.name}</div>
+                    <div className="printer-card-title">{agent.name}</div>
                     <div className="printer-card-sub mono">
-                      {printer.connection_type === 'NETWORK'
-                        ? `${printer.host}:${printer.port}`
-                        : printer.connection_type === 'LOCAL'
-                          ? printer.local_printer_name
-                          : 'Diálogo de impresión del navegador'}
+                      Token: {agent.token.slice(0, 12)}••••
                     </div>
                   </div>
-                  <div className="printer-badges">
-                    {printer.is_default ? (
-                      <span className="status-badge status-ok">Predeterminada</span>
-                    ) : null}
-                    <span className="status-badge status-muted">
-                      {connectionLabel(printer.connection_type)}
-                    </span>
-                  </div>
+                  <span className={`status-badge ${agent.online ? 'status-ok' : 'status-muted'}`}>
+                    <span className="status-dot" />
+                    {agent.online ? 'En línea' : 'Sin conexión'}
+                  </span>
                 </div>
 
-                <div className="printer-meta-pills">
-                  {printer.connection_type !== 'BROWSER' ? (
-                    <span className="role-chip">
-                      {printer.delivery_mode === 'BRIDGE'
-                        ? agent
-                          ? `Puente: ${agent.name} (${agent.online ? 'En línea' : 'Sin conexión'})`
-                          : 'Puente: Cualquier agente en línea'
-                        : 'Envío directo (Local/VPN)'}
-                    </span>
-                  ) : null}
-                  {printer.connection_type !== 'BROWSER' ? (
-                    <>
-                      <span className="role-chip">
-                        {printer.print_logo ? 'Con logo' : 'Solo texto'}
+                <div className="card-note" style={{ marginTop: 0 }}>
+                  {agent.last_seen_at
+                    ? `Última actividad: ${formatDateTime(agent.last_seen_at)}`
+                    : 'Nunca conectado todavía. Copie print-agent.json en data\\print-agent.json y ejecute scripts\\iniciar.bat.'}
+                </div>
+
+                {agent.reported_printers.length > 0 ? (
+                  <div className="printer-meta-pills">
+                    {agent.reported_printers.map((name) => (
+                      <span key={name} className="role-chip">
+                        USB/Win: {name}
                       </span>
-                      <span className="role-chip">{cutLabel(printer.cut_mode)}</span>
-                      {printer.open_cash_drawer ? (
-                        <span className="role-chip">Cajón en efectivo</span>
-                      ) : null}
-                    </>
-                  ) : null}
-                  {!printer.active ? <span className="role-chip">Inactiva</span> : null}
-                </div>
-
-                <div className="printer-card-actions">
-                  <Button
-                    size="small"
-                    variant="secondary"
-                    loading={testingId === printer.id}
-                    onClick={() => void testPrinter(printer)}
-                  >
-                    Probar impresión
-                  </Button>
-                  {canManage ? (
-                    <>
-                      <Button size="small" variant="ghost" onClick={() => openEditModal(printer)}>
-                        Editar
-                      </Button>
-                      <Button
-                        size="small"
-                        variant="danger"
-                        onClick={() => void removePrinter(printer)}
-                      >
-                        Eliminar
-                      </Button>
-                    </>
-                  ) : null}
-                </div>
-              </article>
-            );
-          })}
-        </div>
-
-        {printers.length === 0 ? (
-          <div className="empty-inline">
-            Aún no hay impresoras registradas. Pulse «Agregar impresora» para configurar su primera
-            impresora local o de red IP:Puerto.
-          </div>
-        ) : null}
-      </section>
-
-      <section className="card">
-        <div className="section-heading">
-          <div>
-            <h2>Agentes Puente locales (para VPS)</h2>
-            <p className="section-description">
-              Cuando el servidor corre en un VPS, ejecute <span className="mono">pases-print-agent.exe</span>{' '}
-              en una PC dentro de la red del hotel. Un solo agente alcanza todas las impresoras IP:Puerto
-              de la red local, o puede crear varios agentes nombrados para PCs con impresoras USB.
-            </p>
-          </div>
-          <span className="section-hint">Puente VPS → LAN</span>
-        </div>
-
-        {canManage ? (
-          <div className="inline-field" style={{ marginBottom: '1rem' }}>
-            <Field label="Nuevo agente puente" className="agent-name-field">
-              <TextInput
-                value={newAgentName}
-                onChange={(event) => setNewAgentName(event.target.value)}
-                placeholder="Ej. PUENTE RECEPCIÓN"
-                maxLength={60}
-              />
-            </Field>
-            <Button onClick={createAgent} loading={creatingAgent}>
-              Crear agente
-            </Button>
-          </div>
-        ) : null}
-
-        <div className="printer-cards-grid">
-          {agents.map((agent) => (
-            <article key={agent.id} className="printer-card">
-              <div className="printer-card-head">
-                <div>
-                  <div className="printer-card-title">{agent.name}</div>
-                  <div className="printer-card-sub mono">
-                    Token: {agent.token.slice(0, 12)}••••
+                    ))}
                   </div>
-                </div>
-                <span className={`status-badge ${agent.online ? 'status-ok' : 'status-muted'}`}>
-                  <span className="status-dot" />
-                  {agent.online ? 'En línea' : 'Sin conexión'}
-                </span>
-              </div>
+                ) : null}
 
-              <div className="card-note" style={{ marginTop: 0 }}>
-                {agent.last_seen_at
-                  ? `Última actividad: ${formatDateTime(agent.last_seen_at)}`
-                  : 'Nunca conectado todavía. Copie print-agent.json en data\\print-agent.json y ejecute scripts\\start-print-agent.bat.'}
-              </div>
-
-              {agent.reported_printers.length > 0 ? (
-                <div className="printer-meta-pills">
-                  {agent.reported_printers.map((name) => (
-                    <span key={name} className="role-chip">
-                      USB/Win: {name}
-                    </span>
-                  ))}
-                </div>
-              ) : null}
-
-              {canManage ? (
-                <div className="printer-card-actions">
-                  <Button size="small" variant="secondary" onClick={() => void copyAgentConfig(agent)}>
-                    Copiar print-agent.json
-                  </Button>
-                  <Button size="small" variant="ghost" onClick={() => void rotateToken(agent)}>
-                    Rotar token
-                  </Button>
-                  <Button size="small" variant="danger" onClick={() => void removeAgent(agent)}>
-                    Eliminar
-                  </Button>
-                </div>
-              ) : null}
-            </article>
-          ))}
-        </div>
-
-        {agents.length === 0 ? (
-          <div className="empty-inline">
-            No hay Agentes Puente creados. Solo los necesita si aloja el sistema en un VPS en la nube.
+                {canManage ? (
+                  <div className="printer-card-actions">
+                    <Button size="small" variant="secondary" onClick={() => void copyAgentConfig(agent)}>
+                      Copiar print-agent.json
+                    </Button>
+                    <Button size="small" variant="ghost" onClick={() => void rotateToken(agent)}>
+                      Rotar token
+                    </Button>
+                    <Button size="small" variant="danger" onClick={() => void removeAgent(agent)}>
+                      Eliminar
+                    </Button>
+                  </div>
+                ) : null}
+              </article>
+            ))}
           </div>
-        ) : null}
-      </section>
+
+          {agents.length === 0 ? (
+            <div className="empty-inline">
+              No hay Agentes Puente creados. Solo los necesita si aloja el sistema en un VPS en la nube.
+            </div>
+          ) : null}
+        </section>
+      ) : null}
 
       <section className="card">
         <div className="section-heading">

@@ -21,6 +21,8 @@ fn pass_routes() -> Router<AppState> {
         )
         .route("/passes/:id/cancel", post(handlers::passes::cancel))
         .route("/passes/:id/cashier", patch(handlers::passes::liquidate))
+        .route("/passes/:id/status", patch(handlers::passes::set_status))
+        .route("/passes/:id/verify", patch(handlers::passes::verify))
         .route("/passes/:id/print", post(handlers::passes::print))
         .route("/passes/:id/print-direct", post(handlers::passes::print_direct))
 }

@@ -32,8 +32,9 @@ export function Ticket({ ticket, index }: { ticket: PrintTicket; index: number }
             JL
           </div>
         )}
-        <div className="ticket-hotel">{ticket.hotel.name}</div>
-        <div className="ticket-tagline">{ticket.hotel.subtitle}</div>
+        {ticket.hotel.subtitle ? (
+          <div className="ticket-tagline">{ticket.hotel.subtitle}</div>
+        ) : null}
       </header>
 
       <div className="ticket-folio-line">

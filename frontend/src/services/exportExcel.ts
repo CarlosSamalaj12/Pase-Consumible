@@ -1,5 +1,5 @@
 import type { Pass, PassTotals } from '../types';
-import { formatDate, formatTime } from '../utils/format';
+import { formatDate, formatTime, statusLabel } from '../utils/format';
 
 interface ExportOptions {
   rows: Pass[];
@@ -45,10 +45,12 @@ export async function exportPassesToExcel({
     'ÁREA CONSUMO',
     'CUENTA',
     'No. CHK',
-    'VENDEDOR',
+    'QUIEN EMITIÓ',
     'LIQUIDADO POR',
+    'VERIFICADO',
+    'VERIFICADO POR',
   ];
-  const widths = [9, 12, 9, 28, 30, 16, 14, 9, 8, 12, 9, 12, 16, 12, 12, 22, 22];
+  const widths = [9, 12, 9, 28, 30, 16, 14, 9, 8, 12, 9, 15, 16, 12, 12, 22, 22, 12, 22];
   widths.forEach((width, index) => {
     sheet.getColumn(index + 1).width = width;
   });
@@ -96,12 +98,14 @@ export async function exportPassesToExcel({
       pass.children,
       pass.total,
       pass.requires_invoice ? 'SÍ' : 'NO',
-      pass.status,
+      statusLabel(pass.status).toUpperCase(),
       pass.area_consumo ?? '',
       pass.monto_cuenta ?? '',
       pass.no_chk ?? '',
       pass.seller_name,
       pass.liquidated_by ?? '',
+      pass.verified ? 'SÍ' : 'NO',
+      pass.verified_by ?? '',
     ]);
     row.height = 18;
     row.eachCell((cell, column) => {
@@ -116,7 +120,7 @@ export async function exportPassesToExcel({
         cell.numFmt = MONEY_FORMAT;
         cell.alignment = { horizontal: 'right' };
       }
-      if ([1, 2, 3, 8, 9, 11, 12].includes(column)) {
+      if ([1, 2, 3, 8, 9, 11, 12, 18].includes(column)) {
         cell.alignment = { horizontal: 'center' };
       }
     });
@@ -137,6 +141,8 @@ export async function exportPassesToExcel({
     `${totals.passes} pases`,
     '',
     totals.consumption_total,
+    '',
+    '',
     '',
     '',
     '',
@@ -168,6 +174,8 @@ export async function exportPassesToExcel({
     '',
     '',
     totals.consumption_total - totals.charged_total,
+    '',
+    '',
     '',
     '',
     '',

@@ -69,6 +69,9 @@ export interface Pass {
   cancelled_at: string | null;
   cancelled_by: string | null;
   cancel_reason: string | null;
+  verified: boolean;
+  verified_at: string | null;
+  verified_by: string | null;
   print_count: number;
   reprint_count: number;
   created_at: string;
@@ -256,6 +259,7 @@ export interface PassFilters {
   time_from?: string;
   time_to?: string;
   status?: string;
+  verified?: string;
   service_type_id?: number | '';
   area_id?: number | '';
   payment_method_id?: number | '';

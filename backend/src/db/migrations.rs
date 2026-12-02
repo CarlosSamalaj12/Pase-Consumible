@@ -191,6 +191,25 @@ pub fn run(conn: &mut DbConn) -> Result<(), ApiError> {
         )?;
     }
 
+    // Agrega columnas de verificacion a passes si aun no existen (bases creadas en v1-v3).
+    let pass_cols: Vec<String> = tx
+        .prepare("PRAGMA table_info(passes)")?
+        .query_map([], |row| row.get::<_, String>(1))?
+        .filter_map(Result::ok)
+        .collect();
+    if !pass_cols.iter().any(|col| col == "verified") {
+        tx.execute(
+            "ALTER TABLE passes ADD COLUMN verified INTEGER NOT NULL DEFAULT 0",
+            [],
+        )?;
+    }
+    if !pass_cols.iter().any(|col| col == "verified_at") {
+        tx.execute("ALTER TABLE passes ADD COLUMN verified_at TEXT", [])?;
+    }
+    if !pass_cols.iter().any(|col| col == "verified_by") {
+        tx.execute("ALTER TABLE passes ADD COLUMN verified_by TEXT", [])?;
+    }
+
     let applied: i64 = tx.query_row(
         "SELECT COALESCE(MAX(version), 0) FROM schema_migrations",
         [],
@@ -211,6 +230,12 @@ pub fn run(conn: &mut DbConn) -> Result<(), ApiError> {
     if applied < 3 {
         tx.execute(
             "INSERT INTO schema_migrations (version, applied_at) VALUES (3, ?1)",
+            [now_string()],
+        )?;
+    }
+    if applied < 4 {
+        tx.execute(
+            "INSERT INTO schema_migrations (version, applied_at) VALUES (4, ?1)",
             [now_string()],
         )?;
     }

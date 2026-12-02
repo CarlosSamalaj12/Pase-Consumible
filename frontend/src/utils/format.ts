@@ -46,9 +46,9 @@ export function formatBytes(bytes: number): string {
 export function statusLabel(status: string): string {
   switch (status) {
     case 'EMITIDO':
-      return 'Emitido';
+      return 'No consumido';
     case 'LIQUIDADO':
-      return 'Liquidado';
+      return 'Consumido';
     case 'ANULADO':
       return 'Anulado';
     default:

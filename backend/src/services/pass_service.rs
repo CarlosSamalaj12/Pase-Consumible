@@ -5,7 +5,7 @@ use crate::error::ApiError;
 use crate::models::auth::AuthUser;
 use crate::models::pass::{
     CancelInput, CreatePassInput, HotelInfo, LiquidateInput, NewPass, PassDetail, PassFilters,
-    PassListResponse, PassWithDaily, PrintTicket, UpdatePassInput,
+    PassListResponse, PassWithDaily, PrintTicket, SetStatusInput, UpdatePassInput, VerifyInput,
 };
 use crate::realtime;
 use crate::repositories::{catalog_repo, pass_repo};
@@ -243,6 +243,24 @@ pub fn update(
     })
 }
 
+fn ensure_can_modify_liquidation(
+    state: &AppState,
+    auth: &AuthUser,
+    business_date: &str,
+) -> Result<(), ApiError> {
+    if auth.role == "ADMIN" {
+        return Ok(());
+    }
+    let config = state.config_snapshot();
+    let today = current_business_date(config.business_day_start_hour);
+    if business_date != today {
+        return Err(ApiError::forbidden(
+            "Solo un administrador puede modificar o liquidar pases de dias anteriores.",
+        ));
+    }
+    Ok(())
+}
+
 pub fn liquidate(
     state: &AppState,
     auth: &AuthUser,
@@ -259,6 +277,7 @@ pub fn liquidate(
     if pass.status == "ANULADO" {
         return Err(ApiError::conflict("No se puede liquidar un pase anulado."));
     }
+    ensure_can_modify_liquidation(state, auth, &pass.business_date)?;
     if catalog_repo::find_area_by_name(&conn, &area_consumo)?.is_none() {
         return Err(ApiError::bad_request(
             "El area de consumo no existe en el catalogo. Actualice las areas en Configuracion.",
@@ -326,6 +345,90 @@ pub fn cancel(
             "pass": &updated,
             "daily": &daily,
             "cancelled_by": &auth.full_name,
+        }),
+    );
+    Ok(PassWithDaily {
+        pass: updated,
+        daily,
+    })
+}
+
+pub fn set_status(
+    state: &AppState,
+    auth: &AuthUser,
+    id: i64,
+    input: SetStatusInput,
+) -> Result<PassWithDaily, ApiError> {
+    let normalized = input.status.trim().to_uppercase();
+    let consumed = match normalized.as_str() {
+        "LIQUIDADO" | "CONSUMIDO" => true,
+        "EMITIDO" | "NO CONSUMIDO" | "NO_CONSUMIDO" => false,
+        _ => {
+            return Err(ApiError::bad_request(
+                "Estado invalido. Use No consumido (EMITIDO) o Consumido (LIQUIDADO).",
+            ));
+        }
+    };
+
+    let conn = state.db.get()?;
+    let pass = pass_repo::find(&conn, id)?
+        .ok_or_else(|| ApiError::not_found("Pase no encontrado."))?;
+    if pass.status == "ANULADO" {
+        return Err(ApiError::conflict(
+            "No se puede cambiar el estado de un pase anulado.",
+        ));
+    }
+    ensure_can_modify_liquidation(state, auth, &pass.business_date)?;
+
+    let now = now_string();
+    pass_repo::set_consumption_status(&conn, id, consumed, &auth.full_name, &now)?;
+    let updated = pass_repo::find(&conn, id)?
+        .ok_or_else(|| ApiError::not_found("Pase no encontrado."))?;
+    let daily = pass_repo::daily(&conn, &updated.business_date)?;
+
+    realtime::emit(
+        state,
+        if consumed { "pass.liquidated" } else { "pass.updated" },
+        serde_json::json!({
+            "pass": &updated,
+            "daily": &daily,
+            "updated_by": &auth.full_name,
+        }),
+    );
+    Ok(PassWithDaily {
+        pass: updated,
+        daily,
+    })
+}
+
+pub fn verify(
+    state: &AppState,
+    auth: &AuthUser,
+    id: i64,
+    input: VerifyInput,
+) -> Result<PassWithDaily, ApiError> {
+    let conn = state.db.get()?;
+    let _ = pass_repo::find(&conn, id)?
+        .ok_or_else(|| ApiError::not_found("Pase no encontrado."))?;
+
+    let now = now_string();
+    let (v_by, v_at) = if input.verified {
+        (Some(auth.full_name.as_str()), Some(now.as_str()))
+    } else {
+        (None, None)
+    };
+    pass_repo::set_verified(&conn, id, input.verified, v_by, v_at)?;
+    let updated = pass_repo::find(&conn, id)?
+        .ok_or_else(|| ApiError::not_found("Pase no encontrado."))?;
+    let daily = pass_repo::daily(&conn, &updated.business_date)?;
+
+    realtime::emit(
+        state,
+        "pass.updated",
+        serde_json::json!({
+            "pass": &updated,
+            "daily": &daily,
+            "verified_by": v_by,
         }),
     );
     Ok(PassWithDaily {
